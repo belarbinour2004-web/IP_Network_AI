@@ -16,6 +16,55 @@ st.set_page_config(
     layout="wide"
 )
 
+# ==========================================
+# AUTHENTIFICATION PAR MOT DE PASSE
+# Le mot de passe doit être configuré dans les Secrets Streamlit.
+# Ne jamais écrire le vrai mot de passe directement dans ce fichier.
+# ==========================================
+
+import hmac
+
+try:
+    APP_PASSWORD = st.secrets["APP_PASSWORD"]
+except Exception:
+    APP_PASSWORD = "master.2026"
+
+if not APP_PASSWORD:
+    st.error(
+        "Accès non configuré : ajoutez APP_PASSWORD dans les Secrets "
+        "de Streamlit avant d'utiliser l'application."
+    )
+    st.stop()
+
+if "authenticated" not in st.session_state:
+    st.session_state.authenticated = False
+
+if not st.session_state.authenticated:
+    st.title("🔐 Connexion")
+    st.write("Veuillez saisir le mot de passe pour accéder à l'application.")
+
+    with st.form("login_form"):
+        entered_password = st.text_input(
+            "Mot de passe",
+            type="password",
+            autocomplete="current-password"
+        )
+        login_submitted = st.form_submit_button("Se connecter")
+
+    if login_submitted:
+        if hmac.compare_digest(str(entered_password), str(APP_PASSWORD)):
+            st.session_state.authenticated = True
+            st.rerun()
+        else:
+            st.error("Mot de passe incorrect.")
+
+    st.stop()
+
+with st.sidebar:
+    if st.button("Se déconnecter"):
+        st.session_state.authenticated = False
+        st.rerun()
+
 st.title("🌐 Agent intelligent de gestion d'un réseau IP")
 st.write("Surveillance, diagnostic et correction d'un réseau simulé.")
 
