@@ -9,8 +9,8 @@ from datetime import datetime
 # CONFIGURATION GENERALE
 # ============================================================
 st.set_page_config(
-    page_title="Agent intelligent - Réseau IP",
-    page_icon="🌐",
+    page_title="IP Network AI",
+    page_icon="logo.png",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -228,8 +228,9 @@ if "selected_page" not in st.session_state:
 # BARRE LATERALE ET NAVIGATION
 # ============================================================
 with st.sidebar:
-    st.markdown("### 🟢 IP Operations")
-    st.caption("Network Intelligence Command")
+    st.image("logo.png", use_container_width=True)
+    st.markdown("### IP Network AI")
+    st.caption("Connect · Monitor · Manage")
     st.divider()
     page = st.radio(
         "NAVIGATION",
