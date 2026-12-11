@@ -1,3 +1,4 @@
+
 import streamlit as st
 import networkx as nx
 import matplotlib.pyplot as plt
@@ -17,11 +18,11 @@ st.set_page_config(
 
 st.title("IP Network AI")
 st.subheader("Intelligent IP Network Management System")
-
 st.write(
     "Plateforme intelligente de supervision, de diagnostic "
     "et de correction d'un réseau IP simulé."
 )
+
 # ============================================================
 # HISTORIQUE
 # ============================================================
@@ -102,6 +103,9 @@ def create_network():
 
 G = create_network()
 
+# Sauvegarde de l'état initial
+initial_network = deepcopy(G)
+
 # ============================================================
 # APPLICATION DES SCENARIOS
 # ============================================================
@@ -115,12 +119,12 @@ elif scenario == "Perte de paquets":
 elif scenario == "Panne d'une liaison":
     G.remove_edge("R2", "R4")
 
+
 # ============================================================
 # RECHERCHE DU MEILLEUR CHEMIN
 # ============================================================
 
 def edge_is_usable(data):
-    """Un lien est utilisable s'il a de la capacité et peu de pertes."""
     available = data["capacity"] - data["traffic"]
     utilization = data["traffic"] / data["capacity"]
 
@@ -132,19 +136,17 @@ def edge_is_usable(data):
 
 
 def find_best_path(network):
-    """Choisit le chemin utilisable ayant la latence totale la plus faible."""
-    try:
-        possible_paths = nx.all_simple_paths(network, "R1", "R4")
-    except (nx.NetworkXNoPath, nx.NodeNotFound):
-        return None
+    possible_paths = nx.all_simple_paths(
+        network, "R1", "R4"
+    )
 
     valid_paths = []
 
     for path in possible_paths:
         valid = True
 
-        for index in range(len(path) - 1):
-            data = network[path[index]][path[index + 1]]
+        for i in range(len(path) - 1):
+            data = network[path[i]][path[i + 1]]
 
             if not edge_is_usable(data):
                 valid = False
@@ -153,12 +155,23 @@ def find_best_path(network):
         if valid:
             valid_paths.append(path)
 
+    if not valid_paths:
+        return None
+
+    return min(
+        valid_paths,
+        key=lambda path: sum(
+            network[path[i]][path[i + 1]]["latency"]
+            for i in range(len(path) - 1)
+        )
+    )
+
+
 # ============================================================
 # CALCUL DES PERFORMANCES
 # ============================================================
 
 def calculate_metrics(network, path):
-    """Calcule la latence, la bande passante et la perte de paquets."""
 
     if path is None:
         return None
@@ -168,6 +181,7 @@ def calculate_metrics(network, path):
     success_probability = 1.0
 
     for i in range(len(path) - 1):
+
         u = path[i]
         v = path[i + 1]
 
@@ -179,11 +193,19 @@ def calculate_metrics(network, path):
         latency += data["latency"]
 
         available = data["capacity"] - data["traffic"]
-        available_bandwidth = min(available_bandwidth, available)
 
-        success_probability *= (1 - data["packet_loss"] / 100)
+        available_bandwidth = min(
+            available_bandwidth,
+            available
+        )
 
-    packet_loss = (1 - success_probability) * 100
+        success_probability *= (
+            1 - data["packet_loss"] / 100
+        )
+
+    packet_loss = (
+        1 - success_probability
+    ) * 100
 
     return {
         "latency": latency,
@@ -191,43 +213,13 @@ def calculate_metrics(network, path):
         "packet_loss": packet_loss
     }
 
-    """
-    Simule le réacheminement d'un flux de 20 Mbps.
-    Le trafic est retiré de R2-R4 quand ce lien existe, puis
-    ajouté sur les liens du chemin alternatif.
-    """
-    FLOW = 20
-
-    if current_scenario == "Réseau normal":
-        return False
-
-    # Retirer le flux de la liaison concernée lorsqu'elle existe.
-    if network.has_edge("R2", "R4"):
-        old_link = network["R2"]["R4"]
-        old_link["traffic"] = max(0, old_link["traffic"] - FLOW)
-
-    # Ajouter le flux sur le chemin choisi.
-    for index in range(len(path) - 1):
-        u = path[index]
-        v = path[index + 1]
-        network[u][v]["traffic"] += FLOW
-
-    return True
-
 
 # ============================================================
 # AFFICHAGE DE LA TOPOLOGIE
 # ============================================================
 
 def display_network(network, title):
-    fig, ax = plt.subplots(figsize=(8, 5))
 
-
-# ============================================================
-# AFFICHAGE DE LA TOPOLOGIE
-# ============================================================
-
-def display_network(network, title):
     fig, ax = plt.subplots(figsize=(8, 5))
 
     positions = {
@@ -240,7 +232,10 @@ def display_network(network, title):
     edge_colors = []
 
     for u, v, data in network.edges(data=True):
-        utilization = data["traffic"] / data["capacity"] * 100
+
+        utilization = (
+            data["traffic"] / data["capacity"]
+        ) * 100
 
         if utilization >= 80 or data["packet_loss"] >= 3:
             edge_colors.append("red")
@@ -265,140 +260,164 @@ def display_network(network, title):
 
 
 # ============================================================
-# VALIDATION DE LA CORRECTION
+# INTERFACE PRINCIPALE
 # ============================================================
 
-# Vérifier si le chemin proposé est valide
-path_valid = corrected_path is not None
+st.header("1. État du réseau")
 
-# Vérifier si le chemin évite la liaison affectée
-avoids_affected_link = (
-    path_valid
-    and not (
-        scenario != "Réseau normal"
-        and "R2" in corrected_path
-        and "R4" in corrected_path
+display_network(G, "Topologie du réseau IP")
+
+st.header("2. Diagnostic du réseau")
+
+initial_path = find_best_path(G)
+
+if initial_path is not None:
+
+    st.success(
+        "Chemin disponible : " + " → ".join(initial_path)
     )
+
+    before = calculate_metrics(G, initial_path)
+
+    st.write("Performances initiales :")
+    st.json(before)
+
+else:
+
+    st.error("Aucun chemin valide entre R1 et R4.")
+    before = None
+
+
+# ============================================================
+# ANALYSE ET CORRECTION
+# ============================================================
+
+st.header("3. Analyse intelligente")
+
+if scenario == "Réseau normal":
+
+    st.success("Le réseau fonctionne normalement.")
+
+elif scenario == "Congestion":
+
+    st.warning(
+        "Congestion détectée sur la liaison R2-R4."
+    )
+
+elif scenario == "Perte de paquets":
+
+    st.warning(
+        "Perte de paquets détectée sur la liaison R2-R4."
+    )
+
+elif scenario == "Panne d'une liaison":
+
+    st.error(
+        "Panne détectée sur la liaison R2-R4."
+    )
+
+enregistrer_evenement(
+    "Diagnostic",
+    "Scénario analysé : " + scenario
 )
 
-improvement = path_valid
+st.header("4. Recherche d'une solution")
 
-if scenario == "Réseau normal" and not test_rollback:
-    success = path_valid
+corrected_network = deepcopy(G)
+corrected_path = find_best_path(corrected_network)
+
+if corrected_path is not None:
+
+    st.info(
+        "Meilleur chemin trouvé : "
+        + " → ".join(corrected_path)
+    )
+
 else:
-    success = (
-        path_valid
-        and avoids_affected_link
-        and improvement
-        and not test_rollback
+
+    st.error(
+        "Aucun chemin alternatif utilisable n'a été trouvé."
     )
 
 # ============================================================
-# RESULTAT FINAL ET ROLLBACK
+# APPLICATION DE LA CORRECTION SIMULEE
 # ============================================================
 
-if success:
+backup_network = deepcopy(G)
+
+if st.button("Lancer la correction automatique"):
 
     if scenario == "Réseau normal":
+
         st.success(
-            "RÉSEAU NORMAL : aucune correction nécessaire. "
-            "Les performances sont conservées."
+            "Le réseau est normal. Aucune correction nécessaire."
         )
+
+    elif corrected_path is None:
+
+        st.error(
+            "Correction impossible : aucun chemin alternatif."
+        )
+
     else:
-        st.success(
-            "CORRECTION VALIDÉE : le chemin alternatif respecte "
-            "les critères de performance."
+
+        corrected_network = deepcopy(G)
+
+        # Réacheminement simulé du trafic
+        if corrected_network.has_edge("R2", "R4"):
+            corrected_network["R2"]["R4"]["traffic"] = max(
+                0,
+                corrected_network["R2"]["R4"]["traffic"] - 20
+            )
+
+        for i in range(len(corrected_path) - 1):
+
+            u = corrected_path[i]
+            v = corrected_path[i + 1]
+
+            corrected_network[u][v]["traffic"] += 20
+
+        # Vérification du chemin après correction
+        path_after = find_best_path(corrected_network)
+
+        success = (
+            path_after is not None
+            and not test_rollback
         )
 
-    enregistrer_evenement(
-        "Vérification",
-        "Correction validée"
-    )
+        if success:
 
-    st.subheader("6. Réseau après correction")
-    display_network(corrected_network, "Réseau après correction")
-
-else:
-
-    st.error("CORRECTION NON VALIDÉE.")
-
-    enregistrer_evenement(
-        "Vérification",
-        "Correction non validée"
-    )
-
-    st.warning("Activation du rollback automatique.")
-
-    corrected_network = deepcopy(backup_network)
-
-    enregistrer_evenement(
-        "Rollback",
-        "État initial restauré"
-    )
-
-    st.success("Rollback effectué : état initial restauré.")
-
-    st.subheader("6. Réseau après rollback")
-    display_network(corrected_network, "Réseau restauré")
-
-    # Vérification de la restauration
-    restored_path = initial_path
-
-    restored_metrics = calculate_metrics(
-        corrected_network,
-        restored_path
-    )
-
-    if before is not None and restored_metrics is not None:
-
-        restored_ok = all(
-            abs(restored_metrics[key] - before[key]) < 1e-9
-            for key in ["latency", "bandwidth", "packet_loss"]
-        )
-
-        if restored_ok:
             st.success(
-                "Vérification du rollback réussie : "
-                "les métriques initiales ont été restaurées."
-            )
-        else:
-            st.warning(
-                "Les métriques restaurées diffèrent des métriques initiales."
+                "Correction simulée et validée."
             )
 
-
-# ============================================================
-# HISTORIQUE
-# ============================================================
-
-st.subheader("7. Historique des actions de l'agent")
-
-if st.session_state.historique:
-
-    st.dataframe(
-        st.session_state.historique,
-        use_container_width=True
-    )
-
-    if st.button("Effacer l'historique"):
-        st.session_state.historique = []
-        st.rerun()
-
-else:
-    st.info("Aucune action enregistrée pour le moment.")
-            )
-
-            st.subheader("6. Réseau après correction")
-            display_network(corrected_network, "Réseau après correction")
-
-        else:
-            st.error("CORRECTION NON VALIDÉE.")
             enregistrer_evenement(
-                "Vérification",
-                "Correction non validée"
+                "Correction automatique",
+                "Correction validée"
             )
 
-            st.warning("Activation du rollback automatique.")
+            st.header("5. Réseau après correction")
+
+            display_network(
+                corrected_network,
+                "Réseau après correction"
+            )
+
+            metrics_after = calculate_metrics(
+                corrected_network,
+                path_after
+            )
+
+            st.write("Performances après correction :")
+            st.json(metrics_after)
+
+        else:
+
+            st.error("Correction non validée.")
+
+            st.warning(
+                "Activation du rollback automatique."
+            )
 
             corrected_network = deepcopy(backup_network)
 
@@ -411,46 +430,32 @@ else:
                 "Rollback effectué : état initial restauré."
             )
 
-            st.subheader("6. Réseau après rollback")
-            display_network(corrected_network, "Réseau restauré")
-
-            # Vérification numérique de la restauration.
-            restored_path = initial_path
-            restored_metrics = calculate_metrics(
+            display_network(
                 corrected_network,
-                restored_path
+                "Réseau restauré"
             )
 
-            if before is not None and restored_metrics is not None:
-                restored_ok = all(
-                    abs(restored_metrics[key] - before[key]) < 1e-9
-                    for key in ["latency", "bandwidth", "packet_loss"]
-                )
-
-                if restored_ok:
-                    st.success(
-                        "Vérification du rollback réussie : "
-                        "les métriques initiales ont été restaurées."
-                    )
-                else:
-                    st.warning(
-                        "Les métriques restaurées diffèrent des métriques initiales."
-                    )
 
 # ============================================================
 # HISTORIQUE
 # ============================================================
 
-st.subheader("7. Historique des actions de l'agent")
+st.header("6. Historique des actions de l'agent")
 
 if st.session_state.historique:
+
     st.dataframe(
         st.session_state.historique,
         use_container_width=True
     )
 
     if st.button("Effacer l'historique"):
+
         st.session_state.historique = []
         st.rerun()
+
 else:
-    st.info("Aucune action enregistrée pour le moment.")
+
+    st.info(
+        "Aucune action enregistrée pour le moment."
+    )
