@@ -349,6 +349,12 @@ if page == "Vue d'ensemble":
     st.markdown("### Décision et auto-correction")
     st.write("L'agent compare les chemins, choisit une route acceptable et vérifie les seuils de performance.")
     if st.button("⚡ Lancer la correction automatique", use_container_width=True):
+
+    if scenario == "Réseau normal":
+        st.success("Le réseau fonctionne normalement. Aucune correction nécessaire.")
+        record_event("Diagnostic", "Réseau normal : aucune correction nécessaire.")
+
+    else:
         backup = deepcopy(G)
         # Mesures initiales : la liaison R2-R4 est utilisée comme chemin de référence
         # lorsqu'elle existe, afin de mesurer clairement l'impact du scénario.
