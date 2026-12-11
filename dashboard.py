@@ -153,28 +153,32 @@ def find_best_path(network):
         if valid:
             valid_paths.append(path)
 
-    if not valid_paths:
-        return None
-
-    return min(
-        valid_paths,
-        key=lambda path: sum(
-            network[path[i]][path[i + 1]]["latency"]
-            for i in range(len(path) - 1)
-        )
-    )
-
-
-def get_affected_path(network):
-    """Retourne la route habituelle R1-R2-R4 si elle existe."""
-    if network.has_edge("R1", "R2") and network.has_edge("R2", "R4"):
-        return ["R1", "R2", "R4"]
-    return None
-
-
 # ============================================================
 # CALCUL DES PERFORMANCES
 # ============================================================
+
+def calculate_metrics(network, path):
+    """Calcule la latence, la bande passante et la perte de paquets."""
+
+    if path is None:
+        return None
+
+    latency = 0
+    available_bandwidth = float("inf")
+    success_probability = 1.0
+
+    for i in range(len(path) - 1):
+        u = path[i]
+        v = path[i + 1]
+
+        if not network.has_edge(u, v):
+            return None
+
+        data = network[u][v]
+
+        latency += data["latency"]
+
+        available = data["capacity"] - data["traffic"]
         available_bandwidth = min(available_bandwidth, available)
 
         success_probability *= (1 - data["packet_loss"] / 100)
@@ -187,12 +191,6 @@ def get_affected_path(network):
         "packet_loss": packet_loss
     }
 
-
-# ============================================================
-# APPLICATION DE LA CORRECTION
-# ============================================================
-
-def apply_correction(network, path, current_scenario):
     """
     Simule le réacheminement d'un flux de 20 Mbps.
     Le trafic est retiré de R2-R4 quand ce lien existe, puis
