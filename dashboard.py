@@ -222,6 +222,14 @@ def calculate_metrics(network, path):
 def display_network(network, title):
     fig, ax = plt.subplots(figsize=(8, 5))
 
+
+# ============================================================
+# AFFICHAGE DE LA TOPOLOGIE
+# ============================================================
+
+def display_network(network, title):
+    fig, ax = plt.subplots(figsize=(8, 5))
+
     positions = {
         "R1": (0, 1),
         "R2": (1, 2),
@@ -254,34 +262,130 @@ def display_network(network, title):
     ax.set_title(title)
     st.pyplot(fig)
     plt.close(fig)
-            improvement = path_valid
 
-        if scenario == "Réseau normal" and not test_rollback:
-            success = path_valid
+
+# ============================================================
+# VALIDATION DE LA CORRECTION
+# ============================================================
+
+# Vérifier si le chemin proposé est valide
+path_valid = corrected_path is not None
+
+# Vérifier si le chemin évite la liaison affectée
+avoids_affected_link = (
+    path_valid
+    and not (
+        scenario != "Réseau normal"
+        and "R2" in corrected_path
+        and "R4" in corrected_path
+    )
+)
+
+improvement = path_valid
+
+if scenario == "Réseau normal" and not test_rollback:
+    success = path_valid
+else:
+    success = (
+        path_valid
+        and avoids_affected_link
+        and improvement
+        and not test_rollback
+    )
+
+# ============================================================
+# RESULTAT FINAL ET ROLLBACK
+# ============================================================
+
+if success:
+
+    if scenario == "Réseau normal":
+        st.success(
+            "RÉSEAU NORMAL : aucune correction nécessaire. "
+            "Les performances sont conservées."
+        )
+    else:
+        st.success(
+            "CORRECTION VALIDÉE : le chemin alternatif respecte "
+            "les critères de performance."
+        )
+
+    enregistrer_evenement(
+        "Vérification",
+        "Correction validée"
+    )
+
+    st.subheader("6. Réseau après correction")
+    display_network(corrected_network, "Réseau après correction")
+
+else:
+
+    st.error("CORRECTION NON VALIDÉE.")
+
+    enregistrer_evenement(
+        "Vérification",
+        "Correction non validée"
+    )
+
+    st.warning("Activation du rollback automatique.")
+
+    corrected_network = deepcopy(backup_network)
+
+    enregistrer_evenement(
+        "Rollback",
+        "État initial restauré"
+    )
+
+    st.success("Rollback effectué : état initial restauré.")
+
+    st.subheader("6. Réseau après rollback")
+    display_network(corrected_network, "Réseau restauré")
+
+    # Vérification de la restauration
+    restored_path = initial_path
+
+    restored_metrics = calculate_metrics(
+        corrected_network,
+        restored_path
+    )
+
+    if before is not None and restored_metrics is not None:
+
+        restored_ok = all(
+            abs(restored_metrics[key] - before[key]) < 1e-9
+            for key in ["latency", "bandwidth", "packet_loss"]
+        )
+
+        if restored_ok:
+            st.success(
+                "Vérification du rollback réussie : "
+                "les métriques initiales ont été restaurées."
+            )
         else:
-            success = (
-                path_valid
-                and avoids_affected_link
-                and improvement
-                and not test_rollback
+            st.warning(
+                "Les métriques restaurées diffèrent des métriques initiales."
             )
 
-        # Résultat final et restauration éventuelle.
-        if success:
-            if scenario == "Réseau normal":
-                st.success(
-                    "RÉSEAU NORMAL : aucune correction nécessaire. "
-                    "Les performances sont conservées."
-                )
-            else:
-                st.success(
-                    "CORRECTION VALIDÉE : le chemin alternatif respecte "
-                    "les critères de performance."
-                )
 
-            enregistrer_evenement(
-                "Vérification",
-                "Correction validée"
+# ============================================================
+# HISTORIQUE
+# ============================================================
+
+st.subheader("7. Historique des actions de l'agent")
+
+if st.session_state.historique:
+
+    st.dataframe(
+        st.session_state.historique,
+        use_container_width=True
+    )
+
+    if st.button("Effacer l'historique"):
+        st.session_state.historique = []
+        st.rerun()
+
+else:
+    st.info("Aucune action enregistrée pour le moment.")
             )
 
             st.subheader("6. Réseau après correction")
